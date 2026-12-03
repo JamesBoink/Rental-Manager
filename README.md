@@ -1,14 +1,15 @@
 # RentalManager
 
+[![CI](https://github.com/JamesBoink/Rental-Manager/actions/workflows/ci.yml/badge.svg)](https://github.com/JamesBoink/Rental-Manager/actions/workflows/ci.yml)
+
 Backend for an equipment rental business: the catalogue, customers, reservations,
 availability checks, pricing and monthly reporting.
 
 Written as a portfolio project to work with ASP.NET Core the way I would on a
 normal business application — layered, tested, containerised, no framework tricks.
 
-**Status:** work in progress. The domain model, database layer, authentication,
-catalogue/customer endpoints, reservations with availability, overdue handling
-and monthly reporting are in place. Deployment lands in the next commits.
+**Status:** the application is complete. Docker and CI are in place; publishing
+to a public host is the remaining step.
 
 ## Stack
 
@@ -38,6 +39,19 @@ reference data if the tables are empty, so a fresh database is enough to run it.
 Swagger is switched on by the `Swagger:Enabled` setting — true in Development,
 false by default. Override it with `Swagger__Enabled=true` where the API should
 expose the docs.
+
+## Docker
+
+```
+cp .env.example .env
+docker compose up --build
+```
+
+Compose starts MySQL 8 and the API together. The API is at
+http://localhost:5080 and Swagger at http://localhost:5080/swagger. The
+database stays on the Compose network, so it does not conflict with a local
+MySQL on port 3306. See `docs/deployment.md` for the settings required by a
+public host.
 
 ## Authentication
 
@@ -97,9 +111,9 @@ category names, customer emails and unavailable equipment return 409.
 
 A reservation starts as a draft, holds one or more equipment lines and computes
 its total from `unit price × days × quantity` at the time the line is added.
-Equipment has a `Stock` count; only confirmed and active lines count as booked,
-and periods are half-open, so a booking ending on the 4th does not collide with
-one starting on the 4th.
+Equipment has a `Stock` count; confirmed, active and overdue lines count as
+booked, and periods are half-open, so a booking ending on the 4th does not
+collide with one starting on the 4th.
 
 Availability is checked when a line is written. It is a service-level check,
 not a database exclusion constraint, so it does not replace locking under heavy
@@ -159,4 +173,5 @@ tests/
 - [x] Catalogue and customer endpoints
 - [x] Reservations, availability and pricing
 - [x] Overdue handling and reporting
-- [ ] Docker, CI and deployment
+- [x] Docker and CI
+- [ ] Public deployment URL
