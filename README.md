@@ -5,12 +5,6 @@
 Backend for an equipment rental business: the catalogue, customers, reservations,
 availability checks, pricing and monthly reporting.
 
-Written as a portfolio project to work with ASP.NET Core the way I would on a
-normal business application — layered, tested, containerised, no framework tricks.
-
-**Status:** the application is complete. Docker and CI are in place; publishing
-to a public host is the remaining step.
-
 ## Stack
 
 - .NET 8, ASP.NET Core, controllers
@@ -33,12 +27,11 @@ Health: http://localhost:5080/health
 The development connection string in `appsettings.Development.json` points at a
 local MySQL instance. Change it there or override `ConnectionStrings__MySql`.
 
-On startup the application applies any pending migrations and inserts the
-reference data if the tables are empty, so a fresh database is enough to run it.
+On startup the application applies pending migrations and inserts reference data
+when the tables are empty.
 
-Swagger is switched on by the `Swagger:Enabled` setting — true in Development,
-false by default. Override it with `Swagger__Enabled=true` where the API should
-expose the docs.
+Swagger is controlled by `Swagger:Enabled`: true in Development, false by
+default. Override it with `Swagger__Enabled=true`.
 
 ## Docker
 
@@ -48,16 +41,15 @@ docker compose up --build
 ```
 
 Compose starts MySQL 8 and the API together. The API is at
-http://localhost:5080 and Swagger at http://localhost:5080/swagger. The
-database stays on the Compose network, so it does not conflict with a local
-MySQL on port 3306. See `docs/deployment.md` for the settings required by a
-public host.
+http://localhost:5080 and Swagger at http://localhost:5080/swagger. The database
+stays on the Compose network and does not publish port 3306. Host settings are
+listed in `docs/deployment.md`.
 
 ## Authentication
 
 `POST /api/auth/login` takes an email and password and returns a signed JWT.
-Passwords are hashed with PBKDF2 (SHA-256, 100 000 iterations, per-user salt);
-the stored value carries the iteration count so it can be upgraded later.
+Passwords are hashed with PBKDF2 (SHA-256, 100 000 iterations, per-user salt).
+The stored hash includes the iteration count.
 
 Signing is configured under the `Jwt` section. In Development a local key and a
 seeded admin account are supplied in `appsettings.Development.json`. For any
@@ -97,9 +89,9 @@ reservations.
 | GET | `/api/reservations/{id}` | single reservation |
 | POST | `/api/reservations` | create draft with lines |
 | POST | `/api/reservations/{id}/lines` | add a line to a draft |
-| POST | `/api/reservations/{id}/confirm` | draft → confirmed |
-| POST | `/api/reservations/{id}/start` | confirmed → active |
-| POST | `/api/reservations/{id}/complete` | active → completed |
+| POST | `/api/reservations/{id}/confirm` | draft to confirmed |
+| POST | `/api/reservations/{id}/start` | confirmed to active |
+| POST | `/api/reservations/{id}/complete` | active to completed |
 | POST | `/api/reservations/{id}/cancel` | cancel a non-finished reservation |
 | POST | `/api/reservations/mark-overdue?now` | mark expired active reservations overdue (Manager/Admin) |
 | GET | `/api/reports/monthly?year&month&asOf` | monthly revenue, rental days and overdue bookings |
@@ -115,16 +107,15 @@ Equipment has a `Stock` count; confirmed, active and overdue lines count as
 booked, and periods are half-open, so a booking ending on the 4th does not
 collide with one starting on the 4th.
 
-Availability is checked when a line is written. It is a service-level check,
-not a database exclusion constraint, so it does not replace locking under heavy
-concurrent writes.
+Availability is checked in the service layer when a line is written. Concurrent
+writes still need database-level locking.
 
 ## Overdue and reporting
 
 An active reservation past its end date is marked `Overdue` by the
-`mark-overdue` endpoint. The sweep is idempotent and takes an optional `now`
-value so it can be tested without waiting for a clock; overdue equipment still
-counts as booked, but an overdue reservation can be completed or cancelled.
+`mark-overdue` endpoint. The sweep is idempotent. The optional `now` parameter
+fixes the reference time. Overdue equipment still counts as booked, and an
+overdue reservation can be completed or cancelled.
 
 The monthly report includes reservations whose end date falls in the requested
 month, excluding drafts and cancellations. Revenue is the sum of captured line
@@ -149,10 +140,9 @@ dotnet ef database update --project src/RentalManager.Infrastructure
 dotnet test
 ```
 
-The suite is self-contained. API integration tests run through
-`WebApplicationFactory` with an EF Core in-memory provider, so no MySQL server
-or test schema is needed. Domain rules, password hashing and JWT generation are
-covered by unit tests.
+API integration tests use `WebApplicationFactory` with an EF Core in-memory
+provider. No MySQL server or test schema is required. Domain rules, password
+hashing and JWT generation have unit tests.
 
 ## Layout
 
@@ -166,12 +156,3 @@ tests/
   RentalManager.Tests           unit and integration tests
 ```
 
-## Next
-
-- [x] Domain model and EF Core mappings
-- [x] Authentication and roles
-- [x] Catalogue and customer endpoints
-- [x] Reservations, availability and pricing
-- [x] Overdue handling and reporting
-- [x] Docker and CI
-- [ ] Public deployment URL
