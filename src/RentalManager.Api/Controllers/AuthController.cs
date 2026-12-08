@@ -1,6 +1,7 @@
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using RentalManager.Api.Validation;
 using RentalManager.Application.Contracts;
 using RentalManager.Application.Interfaces;
 
@@ -10,7 +11,8 @@ namespace RentalManager.Api.Controllers;
 [Route("api/auth")]
 public class AuthController(
     IAuthService authService,
-    IValidator<LoginRequest> validator) : ControllerBase
+    IValidator<LoginRequest> validator,
+    IValidator<ChangePasswordRequest> changePasswordValidator) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
@@ -56,5 +58,32 @@ public class AuthController(
             User.FindFirst(System.Security.Claims.ClaimTypes.Role)!.Value);
 
         return Ok(user);
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await changePasswordValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+        {
+            return BadRequest(ValidationProblemFactory.Create(validation));
+        }
+
+        var userId = int.Parse(User.FindFirst("sub")!.Value);
+
+        if (!await authService.ChangePasswordAsync(userId, request, cancellationToken))
+        {
+            return BadRequest(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                [nameof(ChangePasswordRequest.CurrentPassword)] = ["The current password is incorrect."]
+            }));
+        }
+
+        return NoContent();
     }
 }

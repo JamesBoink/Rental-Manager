@@ -16,7 +16,7 @@ public static class DependencyInjection
             ?? throw new InvalidOperationException("ConnectionStrings:MySql is not configured.");
 
         services.AddDbContext<RentalDbContext>(options =>
-            options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 36))));
+            options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 4, 0))));
 
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ICustomerService, CustomerService>();
         services.AddScoped<IReservationService, ReservationService>();
         services.AddScoped<IReportService, ReportService>();
+        services.AddScoped<IUserService, UserService>();
         services.AddScoped<DatabaseInitializer>();
 
         return services;

@@ -27,3 +27,9 @@ appsettings.Local.json
 ## OS
 Thumbs.db
 .DS_Store
+
+## Agent tools
+.workbuddy-ai/
+AGENTS.md
+CLAUDE.md
+docs/plans/

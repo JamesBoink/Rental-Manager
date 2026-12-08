@@ -149,6 +149,90 @@ public class CatalogueEndpointTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task AdminCanCreateEquipmentWithStock()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Stocked sander", 55m, null, Stock: 5));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.NotNull(equipment);
+        Assert.Equal(5, equipment.Stock);
+    }
+
+    [Fact]
+    public async Task AdminCanChangeStockOnUpdate()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Restockable planer", 65m, null, Stock: 5));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+
+        var updated = await client.PutAsJsonAsync(
+            $"/api/equipment/{equipment!.Id}",
+            new UpdateEquipmentRequest("Restockable planer", 65m, null, Stock: 3));
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var body = await updated.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.Equal(3, body!.Stock);
+
+        var loaded = await client.GetFromJsonAsync<EquipmentDto>($"/api/equipment/{equipment.Id}");
+        Assert.Equal(3, loaded!.Stock);
+    }
+
+    [Fact]
+    public async Task UpdatingEquipmentWithoutStockLeavesStockUnchanged()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Keep-stock router", 45m, null, Stock: 4));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+
+        var updated = await client.PutAsJsonAsync(
+            $"/api/equipment/{equipment!.Id}",
+            new UpdateEquipmentRequest("Keep-stock router", 50m, null));
+
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        var body = await updated.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.Equal(4, body!.Stock);
+    }
+
+    [Fact]
+    public async Task CreatingEquipmentWithZeroStockIsRejected()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Zero stock", 10m, null, Stock: 0));
+
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreatingEquipmentWithoutAStockFieldDefaultsToOne()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new { categoryId = 1, name = "No stock field", dailyRate = 10m });
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.Equal(1, equipment!.Stock);
+    }
+
+    [Fact]
     public async Task AdminCanRenameCategoryAndEquipment()
     {
         var client = await ApiClientHelpers.AdminClientAsync(_factory);
@@ -166,5 +250,168 @@ public class CatalogueEndpointTests : IClassFixture<ApiFactory>
         var body = await equipment.Content.ReadFromJsonAsync<EquipmentDto>();
         Assert.Equal("Renamed wrench", body!.Name);
         Assert.Equal(90m, body.DailyRate);
+    }
+
+    [Fact]
+    public async Task LoweringStockBelowFutureBookingsIsRejected()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Booked scaffold tower", 80m, null, Stock: 3));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.NotNull(equipment);
+
+        var from = DateTime.UtcNow.Date.AddDays(10);
+        var to = from.AddDays(4);
+
+        var reservation = await client.PostAsJsonAsync(
+            "/api/reservations",
+            new CreateReservationRequest(1, from, to, null,
+                new[] { new CreateReservationLineRequest(equipment.Id, from, to, 2) }));
+        Assert.Equal(HttpStatusCode.Created, reservation.StatusCode);
+        var draft = await reservation.Content.ReadFromJsonAsync<ReservationDto>();
+        Assert.NotNull(draft);
+
+        var confirm = await client.PostAsync($"/api/reservations/{draft.Id}/confirm", null);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        var tooLow = await client.PutAsJsonAsync(
+            $"/api/equipment/{equipment.Id}",
+            new UpdateEquipmentRequest("Booked scaffold tower", 80m, null, Stock: 1));
+
+        Assert.Equal(HttpStatusCode.Conflict, tooLow.StatusCode);
+
+        var fits = await client.PutAsJsonAsync(
+            $"/api/equipment/{equipment.Id}",
+            new UpdateEquipmentRequest("Booked scaffold tower", 80m, null, Stock: 2));
+
+        Assert.Equal(HttpStatusCode.OK, fits.StatusCode);
+        var body = await fits.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.Equal(2, body!.Stock);
+    }
+
+    [Fact]
+    public async Task BackToBackBookingsDoNotOverlapWhenLoweringStock()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Back-to-back mixer", 45m, null, Stock: 2));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.NotNull(equipment);
+
+        var d = DateTime.UtcNow.Date;
+
+        // [d+10, d+14) and [d+14, d+18) meet at d+14 but do not overlap: the units of the
+        // first come back at the instant the second starts, so 2 units are enough.
+        foreach (var (from, to) in new[] { (d.AddDays(10), d.AddDays(14)), (d.AddDays(14), d.AddDays(18)) })
+        {
+            var reservation = await client.PostAsJsonAsync(
+                "/api/reservations",
+                new CreateReservationRequest(1, from, to, null,
+                    new[] { new CreateReservationLineRequest(equipment.Id, from, to, 2) }));
+            Assert.Equal(HttpStatusCode.Created, reservation.StatusCode);
+            var draft = await reservation.Content.ReadFromJsonAsync<ReservationDto>();
+            Assert.NotNull(draft);
+
+            var confirm = await client.PostAsync($"/api/reservations/{draft.Id}/confirm", null);
+            Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+        }
+
+        var same = await client.PutAsJsonAsync(
+            $"/api/equipment/{equipment.Id}",
+            new UpdateEquipmentRequest("Back-to-back mixer", 45m, null, Stock: 2));
+
+        Assert.Equal(HttpStatusCode.OK, same.StatusCode);
+
+        var tooLow = await client.PutAsJsonAsync(
+            $"/api/equipment/{equipment.Id}",
+            new UpdateEquipmentRequest("Back-to-back mixer", 45m, null, Stock: 1));
+
+        Assert.Equal(HttpStatusCode.Conflict, tooLow.StatusCode);
+    }
+
+    [Fact]
+    public async Task RentedStatusCannotBeSetByHand()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Hand-set rented", 30m, null));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.NotNull(equipment);
+
+        var patched = await client.PatchAsJsonAsync(
+            $"/api/equipment/{equipment.Id}/status",
+            new UpdateEquipmentStatusRequest("Rented"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, patched.StatusCode);
+
+        var loaded = await client.GetFromJsonAsync<EquipmentDto>($"/api/equipment/{equipment.Id}");
+        Assert.Equal("Available", loaded!.Status);
+    }
+
+    [Fact]
+    public async Task RetiringEquipmentWithAFutureBookingIsRejected()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Booked compactor", 60m, null, Stock: 2));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.NotNull(equipment);
+
+        var from = DateTime.UtcNow.Date.AddDays(10);
+        var to = from.AddDays(2);
+
+        var reservation = await client.PostAsJsonAsync(
+            "/api/reservations",
+            new CreateReservationRequest(1, from, to, null,
+                new[] { new CreateReservationLineRequest(equipment.Id, from, to, 1) }));
+        Assert.Equal(HttpStatusCode.Created, reservation.StatusCode);
+        var draft = await reservation.Content.ReadFromJsonAsync<ReservationDto>();
+        Assert.NotNull(draft);
+
+        var confirm = await client.PostAsync($"/api/reservations/{draft.Id}/confirm", null);
+        Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
+
+        var retire = await client.PatchAsJsonAsync(
+            $"/api/equipment/{equipment.Id}/status",
+            new UpdateEquipmentStatusRequest("Retired"));
+
+        Assert.Equal(HttpStatusCode.Conflict, retire.StatusCode);
+
+        var loaded = await client.GetFromJsonAsync<EquipmentDto>($"/api/equipment/{equipment.Id}");
+        Assert.Equal("Available", loaded!.Status);
+    }
+
+    [Fact]
+    public async Task RetiringEquipmentWithoutFutureBookingsSucceeds()
+    {
+        var client = await ApiClientHelpers.AdminClientAsync(_factory);
+
+        var created = await client.PostAsJsonAsync(
+            "/api/equipment",
+            new CreateEquipmentRequest(1, "Unbooked breaker", 40m, null));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var equipment = await created.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.NotNull(equipment);
+
+        var retire = await client.PatchAsJsonAsync(
+            $"/api/equipment/{equipment.Id}/status",
+            new UpdateEquipmentStatusRequest("Retired"));
+
+        Assert.Equal(HttpStatusCode.OK, retire.StatusCode);
+        var body = await retire.Content.ReadFromJsonAsync<EquipmentDto>();
+        Assert.Equal("Retired", body!.Status);
     }
 }

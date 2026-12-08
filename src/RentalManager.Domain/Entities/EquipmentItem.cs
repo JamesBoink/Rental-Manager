@@ -87,9 +87,9 @@ public class EquipmentItem
 
     public void ChangeStatus(EquipmentStatus status)
     {
-        if (Status == EquipmentStatus.Rented && status == EquipmentStatus.Retired)
+        if (status == EquipmentStatus.Rented)
         {
-            throw new DomainException("Equipment that is currently rented cannot be retired.");
+            throw new DomainException("Rented is derived from reservations and can't be set.");
         }
 
         Status = status;

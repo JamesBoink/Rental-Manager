@@ -130,6 +130,11 @@ public class Reservation
 
     public void Cancel()
     {
+        if (Status is ReservationStatus.Active or ReservationStatus.Overdue)
+        {
+            throw new DomainException("Equipment is out with the customer; complete the reservation instead.");
+        }
+
         if (Status is ReservationStatus.Completed or ReservationStatus.Cancelled)
         {
             throw new DomainException("A finished reservation cannot be cancelled.");

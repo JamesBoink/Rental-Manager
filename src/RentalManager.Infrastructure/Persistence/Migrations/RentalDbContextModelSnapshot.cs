@@ -182,6 +182,19 @@ namespace RentalManager.Infrastructure.Persistence.Migrations
                     b.ToTable("reservations", (string)null);
                 });
 
+            modelBuilder.Entity("RentalManager.Domain.Entities.ReservationCounter", b =>
+                {
+                    b.Property<int>("Year")
+                        .HasColumnType("int");
+
+                    b.Property<int>("LastNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Year");
+
+                    b.ToTable("reservation_counters", (string)null);
+                });
+
             modelBuilder.Entity("RentalManager.Domain.Entities.ReservationLine", b =>
                 {
                     b.Property<int>("Id")

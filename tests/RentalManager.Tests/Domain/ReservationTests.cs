@@ -72,6 +72,20 @@ public class ReservationTests
         Assert.Equal(650m, reservation.TotalAmount);
     }
 
+    [Theory]
+    [InlineData(12, 1)]
+    [InlineData(44, 2)]
+    [InlineData(72, 3)]
+    public void BillingRoundsUpToWholeStartedDays(int hours, int expectedDays)
+    {
+        var reservation = new Reservation(CreateCustomer(), "R-2026-001", From, From.AddHours(hours));
+        reservation.AddLine(CreateEquipment(100m), From, From.AddHours(hours));
+
+        var line = Assert.Single(reservation.Lines);
+        Assert.Equal(expectedDays, line.Days);
+        Assert.Equal(100m * expectedDays, line.TotalAmount);
+    }
+
     [Fact]
     public void ReservationWithoutLinesCannotBeConfirmed()
     {
@@ -127,6 +141,51 @@ public class ReservationTests
         reservation.Complete();
 
         Assert.Throws<DomainException>(() => reservation.Cancel());
+    }
+
+    [Fact]
+    public void ConfirmedReservationCanBeCancelled()
+    {
+        var reservation = new Reservation(CreateCustomer(), "R-2026-001", From, To);
+        reservation.AddLine(CreateEquipment(), From, To);
+        reservation.Confirm();
+
+        reservation.Cancel();
+
+        Assert.Equal(ReservationStatus.Cancelled, reservation.Status);
+    }
+
+    [Fact]
+    public void ActiveReservationCannotBeCancelled()
+    {
+        var reservation = new Reservation(CreateCustomer(), "R-2026-001", From, To);
+        reservation.AddLine(CreateEquipment(), From, To);
+        reservation.Confirm();
+        reservation.Start();
+
+        var exception = Assert.Throws<DomainException>(() => reservation.Cancel());
+
+        Assert.Equal(
+            "Equipment is out with the customer; complete the reservation instead.",
+            exception.Message);
+        Assert.Equal(ReservationStatus.Active, reservation.Status);
+    }
+
+    [Fact]
+    public void OverdueReservationCannotBeCancelled()
+    {
+        var reservation = new Reservation(CreateCustomer(), "R-2026-001", From, To);
+        reservation.AddLine(CreateEquipment(), From, To);
+        reservation.Confirm();
+        reservation.Start();
+        reservation.MarkOverdue();
+
+        var exception = Assert.Throws<DomainException>(() => reservation.Cancel());
+
+        Assert.Equal(
+            "Equipment is out with the customer; complete the reservation instead.",
+            exception.Message);
+        Assert.Equal(ReservationStatus.Overdue, reservation.Status);
     }
 
     [Fact]

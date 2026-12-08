@@ -23,8 +23,11 @@ jobs:
       - name: Build
         run: dotnet build RentalManager.sln -c Release --no-restore
 
-      - name: Test
-        run: dotnet test RentalManager.sln -c Release --no-build --verbosity normal
+      - name: Unit and API tests
+        run: dotnet test RentalManager.sln -c Release --no-build --filter Category!=MySql --verbosity normal
+
+      - name: MySQL integration tests
+        run: dotnet test RentalManager.sln -c Release --no-build --filter Category=MySql --verbosity normal
 
       - name: Build container image
         run: docker build -t rentalmanager:ci .

@@ -30,6 +30,7 @@ public class CreateEquipmentRequestValidator : AbstractValidator<CreateEquipment
         RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
         RuleFor(x => x.DailyRate).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Description).MaximumLength(300);
+        RuleFor(x => x.Stock).GreaterThanOrEqualTo(1);
     }
 }
 
@@ -40,6 +41,7 @@ public class UpdateEquipmentRequestValidator : AbstractValidator<UpdateEquipment
         RuleFor(x => x.Name).NotEmpty().MaximumLength(150);
         RuleFor(x => x.DailyRate).GreaterThanOrEqualTo(0);
         RuleFor(x => x.Description).MaximumLength(300);
+        RuleFor(x => x.Stock).GreaterThanOrEqualTo(1).When(x => x.Stock.HasValue);
     }
 }
 
@@ -48,7 +50,11 @@ public class UpdateEquipmentStatusRequestValidator : AbstractValidator<UpdateEqu
     public UpdateEquipmentStatusRequestValidator()
     {
         RuleFor(x => x.Status)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty()
-            .IsEnumName(typeof(EquipmentStatus), caseSensitive: false);
+            .IsEnumName(typeof(EquipmentStatus), caseSensitive: false)
+            .Must(status => !string.Equals(
+                status, nameof(EquipmentStatus.Rented), StringComparison.OrdinalIgnoreCase))
+            .WithMessage("Rented is derived from reservations and can't be set.");
     }
 }

@@ -1,11 +1,13 @@
 services:
   db:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: rentalmanager-db
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: rental_manager
+      MYSQL_USER: ${MYSQL_USER:-rental_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rental-app-dev-2026}
     volumes:
       - mysql-data:/var/lib/mysql
     expose:
@@ -23,12 +25,15 @@ services:
     ports:
       - "5080:8080"
     environment:
-      ConnectionStrings__MySql: "Server=db;Port=3306;Database=rental_manager;User Id=root;Password=${MYSQL_ROOT_PASSWORD:-root}"
+      ConnectionStrings__MySql: "Server=db;Port=3306;Database=rental_manager;User Id=${MYSQL_USER:-rental_app};Password=${MYSQL_PASSWORD:-rental-app-dev-2026}"
       Jwt__Key: ${JWT_KEY:-local-development-only-signing-key-change-me-2026}
       Jwt__Issuer: RentalManager
       Jwt__Audience: RentalManagerClients
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-admin@rentalmanager.local}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-dev-password-2026}
+      # Local use only: lets the API start in Production with the development
+      # default password above. Never set this on a real deployment.
+      Seed__AllowDefaultPassword: "true"
       Swagger__Enabled: ${SWAGGER_ENABLED:-true}
     depends_on:
       db:

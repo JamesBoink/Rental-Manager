@@ -41,7 +41,7 @@ public class ReservationLine
 
     public decimal UnitPrice { get; private set; }
 
-    public int Days => (int)(To - From).TotalDays;
+    public int Days => Math.Max(1, (int)Math.Ceiling((To - From).TotalDays));
 
     public decimal TotalAmount => UnitPrice * Days * Quantity;
 }

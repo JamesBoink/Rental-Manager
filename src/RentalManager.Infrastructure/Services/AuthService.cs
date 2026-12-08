@@ -35,4 +35,25 @@ public class AuthService(
             expiresAt,
             new AuthenticatedUser(user.Id, user.Email, user.DisplayName, user.Role.ToString()));
     }
+
+    public async Task<bool> ChangePasswordAsync(
+        int userId,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(
+            x => x.Id == userId && x.IsActive,
+            cancellationToken);
+
+        if (user is null || !hasher.Verify(request.CurrentPassword, user.PasswordHash))
+        {
+            return false;
+        }
+
+        user.ChangePassword(hasher.Hash(request.NewPassword));
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return true;
+    }
 }

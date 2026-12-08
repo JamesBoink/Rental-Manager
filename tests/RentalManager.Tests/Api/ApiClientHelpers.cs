@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using RentalManager.Application.Contracts;
 using RentalManager.Application.Interfaces;
@@ -11,7 +12,7 @@ internal static class ApiClientHelpers
 {
     private const string AdminPassword = "integration-test-password";
 
-    public static async Task<HttpClient> AdminClientAsync(ApiFactory factory)
+    public static async Task<HttpClient> AdminClientAsync(WebApplicationFactory<Program> factory)
     {
         var client = factory.CreateClient();
 
@@ -31,7 +32,7 @@ internal static class ApiClientHelpers
         return client;
     }
 
-    public static HttpClient StaffClient(ApiFactory factory)
+    public static HttpClient StaffClient(WebApplicationFactory<Program> factory)
     {
         string token;
 

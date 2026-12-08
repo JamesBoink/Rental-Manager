@@ -22,11 +22,13 @@ public sealed record CreateEquipmentRequest(
     int CategoryId,
     string Name,
     decimal DailyRate,
-    string? Description);
+    string? Description,
+    int Stock = 1);
 
 public sealed record UpdateEquipmentRequest(
     string Name,
     decimal DailyRate,
-    string? Description);
+    string? Description,
+    int? Stock = null);
 
 public sealed record UpdateEquipmentStatusRequest(string Status);

@@ -1,6 +1,8 @@
 using FluentValidation;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.OpenApi.Models;
 using RentalManager.Api.Extensions;
+using RentalManager.Api.Serialization;
 using RentalManager.Infrastructure;
 using RentalManager.Infrastructure.Persistence;
 
@@ -8,10 +10,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 var swaggerEnabled = builder.Configuration.GetValue("Swagger:Enabled", false);
 
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers(o => o.ModelBinderProviders.Insert(0, new UtcDateTimeModelBinderProvider()))
+    .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter()));
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
-builder.Services.AddHealthChecks();
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<RentalDbContext>(tags: new[] { "ready" });
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
@@ -51,6 +56,23 @@ if (swaggerEnabled)
 
 var app = builder.Build();
 
+// A deployment that forgets Seed:AdminPassword must not come up with the
+// password Compose falls back to. Development keeps the local default.
+if (!app.Environment.IsDevelopment())
+{
+    const string defaultAdminPassword = "dev-password-2026";
+
+    if (app.Configuration["Seed:AdminPassword"] == defaultAdminPassword
+        && !app.Configuration.GetValue("Seed:AllowDefaultPassword", false))
+    {
+        throw new InvalidOperationException(
+            "Seed:AdminPassword is still the development default, so the admin account would be "
+            + "created with a known password. Set Seed__AdminPassword (or Seed:AdminPassword) to a "
+            + "strong value, or set Seed__AllowDefaultPassword=true on a machine where the default "
+            + "is acceptable.");
+    }
+}
+
 using (var scope = app.Services.CreateScope())
 {
     var initializer = scope.ServiceProvider.GetRequiredService<DatabaseInitializer>();
@@ -70,7 +92,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 app.Run();
 

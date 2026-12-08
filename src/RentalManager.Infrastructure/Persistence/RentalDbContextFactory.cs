@@ -13,7 +13,7 @@ public class RentalDbContextFactory : IDesignTimeDbContextFactory<RentalDbContex
         var optionsBuilder = new DbContextOptionsBuilder<RentalDbContext>();
         optionsBuilder.UseMySql(
             "Server=localhost;Port=3306;Database=rental_manager;User Id=root;Password=root",
-            new MySqlServerVersion(new Version(8, 0, 36)));
+            new MySqlServerVersion(new Version(8, 4, 0)));
 
         return new RentalDbContext(optionsBuilder.Options);
     }

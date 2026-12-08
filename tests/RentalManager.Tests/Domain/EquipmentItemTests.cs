@@ -32,13 +32,13 @@ public class EquipmentItemTests
     }
 
     [Fact]
-    public void RentedEquipmentCannotBeRetired()
+    public void RentedCannotBeSetByHand()
     {
         var category = new EquipmentCategory("Power tools");
         var equipment = new EquipmentItem(category, "Rotary hammer", 95m);
-        equipment.ChangeStatus(EquipmentStatus.Rented);
 
-        Assert.Throws<DomainException>(() => equipment.ChangeStatus(EquipmentStatus.Retired));
+        Assert.Throws<DomainException>(() => equipment.ChangeStatus(EquipmentStatus.Rented));
+        Assert.Equal(EquipmentStatus.Available, equipment.Status);
     }
 
     [Fact]

@@ -17,6 +17,12 @@ internal static class SeedData
     private static Dictionary<string, EquipmentCategory> SeedCategories(RentalDbContext db)
     {
         var existing = db.EquipmentCategories.ToDictionary(x => x.Name, x => x);
+
+        if (existing.Count > 0)
+        {
+            return existing;
+        }
+
         var seeded = new Dictionary<string, EquipmentCategory>();
 
         void Ensure(string name, string description)
@@ -43,6 +49,13 @@ internal static class SeedData
     private static void SeedEquipment(RentalDbContext db, Dictionary<string, EquipmentCategory> categories)
     {
         if (db.EquipmentItems.Any())
+        {
+            return;
+        }
+
+        if (!categories.ContainsKey("Power tools")
+            || !categories.ContainsKey("Scaffolding")
+            || !categories.ContainsKey("Site equipment"))
         {
             return;
         }
