@@ -17,9 +17,14 @@ public class DatabaseInitializer(
 {
     public async Task MigrateAsync(CancellationToken cancellationToken = default)
     {
-        if (db.Database.IsRelational())
+        var migrateOnStartup = configuration.GetValue("Database:MigrateOnStartup", true);
+        if (migrateOnStartup && db.Database.IsRelational())
         {
             await db.Database.MigrateAsync(cancellationToken);
+        }
+        else if (!migrateOnStartup)
+        {
+            logger.LogInformation("Skipping migrations: Database:MigrateOnStartup is false.");
         }
 
         SeedData.Apply(db);

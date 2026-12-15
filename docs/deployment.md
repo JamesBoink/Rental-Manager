@@ -11,7 +11,7 @@ password. Set these in the hosting environment:
 
 | Variable | Notes |
 | --- | --- |
-| `ConnectionStrings__MySql` | `Server=host;Port=3306;Database=rental_manager;User Id=...;Password=...`; connect as a dedicated user, not root (see below) |
+| `ConnectionStrings__MySql` | `Server=host;Port=3306;Database=rental_manager;User Id=...;Password=...;SslMode=Required`; connect as a dedicated user, not root (see below) |
 | `Jwt__Key` | at least 32 characters; the app refuses to start without it |
 | `Jwt__Issuer` | keep `RentalManager` unless the token audience changes too |
 | `Jwt__Audience` | keep `RentalManagerClients` |

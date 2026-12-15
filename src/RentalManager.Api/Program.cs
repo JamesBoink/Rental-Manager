@@ -1,5 +1,7 @@
+using Azure.Monitor.OpenTelemetry.AspNetCore;
 using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi.Models;
 using RentalManager.Api.Extensions;
 using RentalManager.Api.Serialization;
@@ -9,6 +11,13 @@ using RentalManager.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 
 var swaggerEnabled = builder.Configuration.GetValue("Swagger:Enabled", false);
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 builder.Services
     .AddControllers(o => o.ModelBinderProviders.Insert(0, new UtcDateTimeModelBinderProvider()))
@@ -20,6 +29,11 @@ builder.Services.AddHealthChecks()
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApiAuthentication(builder.Configuration);
+
+if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
+{
+    builder.Services.AddOpenTelemetry().UseAzureMonitor();
+}
 
 if (swaggerEnabled)
 {
@@ -79,6 +93,7 @@ using (var scope = app.Services.CreateScope())
     await initializer.MigrateAsync();
 }
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

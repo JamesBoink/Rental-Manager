@@ -1,0 +1,136 @@
+name: Infrastructure
+
+on:
+  pull_request:
+    paths: ['infra/**']
+  push:
+    branches: [main]
+    paths: ['infra/**']
+
+jobs:
+  plan:
+    if: vars.AZURE_ENABLED == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure (read-only)
+        uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Preview dev infrastructure changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          az deployment sub what-if \
+            --location westeurope \
+            --template-file infra/main.bicep \
+            --parameters infra/dev.bicepparam \
+            --no-pretty-print > what-if.txt 2>&1
+          status=$?
+          set -e
+          cat what-if.txt
+          {
+            echo '### Dev infrastructure what-if'
+            echo
+            echo '```'
+            head -c 60000 what-if.txt
+            echo
+            echo '```'
+          } > what-if.md
+          gh pr comment "${{ github.event.number }}" --body-file what-if.md
+          exit "$status"
+
+  deploy-dev:
+    if: vars.AZURE_ENABLED == 'true' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure (deploy)
+        uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_DEPLOY }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read the running image
+        id: image
+        run: |
+          image=$(az containerapp show \
+            --resource-group "${{ vars.AZURE_RG_DEV }}" \
+            --name "${{ vars.AZURE_APP_DEV }}" \
+            --query properties.template.containers[0].image \
+            -o tsv 2>/dev/null || true)
+          if [ -z "$image" ]; then
+            image='ghcr.io/example/rentalmanager:latest'
+            echo "No running app found; keeping the placeholder image from the parameter file."
+          fi
+          echo "value=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy dev infrastructure
+        env:
+          MYSQL_ADMIN_PASSWORD: ${{ secrets.MYSQL_ADMIN_PASSWORD }}
+          IMAGE: ${{ steps.image.outputs.value }}
+        run: |
+          az deployment sub create \
+            --location westeurope \
+            --template-file infra/main.bicep \
+            --parameters infra/dev.bicepparam mysqlAdminPassword="$MYSQL_ADMIN_PASSWORD" image="$IMAGE"
+
+  deploy-prod:
+    if: vars.AZURE_ENABLED == 'true' && github.event_name == 'push'
+    needs: deploy-dev
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure (deploy)
+        uses: azure/login@v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID_DEPLOY }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Read the running image
+        id: image
+        run: |
+          image=$(az containerapp show \
+            --resource-group "${{ vars.AZURE_RG_PROD }}" \
+            --name "${{ vars.AZURE_APP_PROD }}" \
+            --query properties.template.containers[0].image \
+            -o tsv 2>/dev/null || true)
+          if [ -z "$image" ]; then
+            image='ghcr.io/example/rentalmanager:latest'
+            echo "No running app found; keeping the placeholder image from the parameter file."
+          fi
+          echo "value=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy prod infrastructure
+        env:
+          MYSQL_ADMIN_PASSWORD: ${{ secrets.MYSQL_ADMIN_PASSWORD }}
+          IMAGE: ${{ steps.image.outputs.value }}
+        run: |
+          az deployment sub create \
+            --location westeurope \
+            --template-file infra/main.bicep \
+            --parameters infra/prod.bicepparam mysqlAdminPassword="$MYSQL_ADMIN_PASSWORD" image="$IMAGE"

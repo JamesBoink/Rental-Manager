@@ -31,3 +31,43 @@ jobs:
 
       - name: Build container image
         run: docker build -t rentalmanager:ci .
+
+      - name: Scan container image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: rentalmanager:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+  bicep:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bicep CLI
+        run: az bicep install
+
+      - name: Build Bicep templates and fail on warnings
+        shell: bash
+        run: |
+          check() {
+            local output status
+            output=$("$@" 2>&1 >/dev/null)
+            status=$?
+            if [ -n "$output" ]; then
+              printf '%s\n' "$output"
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo "Bicep command failed: $*" >&2
+              return "$status"
+            fi
+            if printf '%s\n' "$output" | grep -q "Warning"; then
+              echo "Bicep reported warnings: $*" >&2
+              return 1
+            fi
+          }
+          check az bicep build --file infra/main.bicep --stdout
+          check az bicep build-params --file infra/dev.bicepparam --stdout
+          check az bicep build-params --file infra/prod.bicepparam --stdout
